@@ -1,0 +1,60 @@
+import { randomUUID } from "node:crypto";
+import * as tls from "node:tls";
+import { Agent, ProxyAgent } from "undici";
+import { SocksClient } from "socks";
+import type { AccountConfig, CaptchaConfig } from "../types";
+import { solveCaptcha } from "./captcha";
+import { Logger } from "./logger";
+import { fetchOtpCode } from "./otpFetcher";
+
+const SUPPORT_URL = "https://www.roblox.com/support?urlLocale=en_us";
+const CONTINUE_URL = "https://apis.roblox.com/challenge/v1/continue?urlLocale=en_us";
+const SEND_CODE_URL = "https://apis.roblox.com/otp-service/v1/sendCode?urlLocale=en_us";
+const VALIDATE_CODE_URL = "https://apis.roblox.com/otp-service/v1/validateCode?urlLocale=en_us";
+const CHROME_VERSION = "146";
+const CHROME_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_VERSION}.0.0.0 Safari/537.36`;
+const SEC_CH_UA = `"Chromium";v="${CHROME_VERSION}", "Not-A.Brand";v="24", "Google Chrome";v="${CHROME_VERSION}"`;
+
+type ProxyDispatcher = Agent | ProxyAgent;
+type ProxyFetch = (url: string, options: RequestInit) => Promise<Response>;
+type CookieJar = Map<string, string>;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function maskProxy(proxy: string): string {
+  try {
+    return new URL(proxy).host;
+  } catch {
+    return proxy;
+  }
+}
+
+function shuffleProxies(proxies: string[]): string[] {
+  const copy = [...proxies];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[swapIndex]] = [copy[swapIndex]!, copy[index]!];
+  }
+  return copy;
+}
+
+function makeProxyDispatcher(proxy: string): ProxyDispatcher {
+  if (proxy.startsWith("socks5://") || proxy.startsWith("socks4://")) {
+    const url = new URL(proxy);
+    const proxyHost = url.hostname;
+    const proxyPort = Number(url.port) || 1080;
+    const proxyType = proxy.startsWith("socks5://") ? 5 : 4;
+    const auth = url.username
+      ? {
+          username: decodeURIComponent(url.username),
+          password: decodeURIComponent(url.password),
+        }
+      : undefined;
+
+    return new Agent({
+      connect: async (options, callback) => {
+        try {
+          const destinationPort = Number(options.port) || 443;
+          const { socket } = a

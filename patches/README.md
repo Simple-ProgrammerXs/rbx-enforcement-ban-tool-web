@@ -1,23 +1,13 @@
-# OTP Service Patch
+# OTP submitter patch (rbx-enforcement-ban-tool-web)
 
-Applies the modern Roblox Support Form OTP flow from live HAR capture:
-
-1. `otp-service/v1/sendCode` (+ captcha if needed)
-2. IMAP fetch 6-digit code from accounts@roblox.com
-3. `otp-service/v1/validateCode`
-4. Support POST with `otpSessionToken` (+ captcha if needed)
-
-Also includes recovery probe when support returns soft "OTP verification required".
-
-## On the VM (recommended)
-
-The self-contained apply script (with full embedded submitter) is provided in the Grok conversation. Copy it to the VM and run:
+## Install full modern OTP submitter on the VM
 
 ```bash
-cd ~/rbx-enforcement-ban-tool
-python3 apply_otp_submitter.py
+cd ~/rbx-enforcement-ban-tool-web
+curl -fsSL https://raw.githubusercontent.com/Simple-ProgrammerXs/rbx-enforcement-ban-tool-web/main/patches/join_submitter.py -o join_submitter.py
+python3 join_submitter.py
 bun run build
 DASHBOARD_HOST=0.0.0.0 bun run start
 ```
 
-It backs up the old file to `submitter.ts.bak-otp`.
+This downloads `patches/ts/part01.txt` … `part12.txt`, joins them into `src/modules/submitter.ts` (otp-service sendCode / validateCode / otpSessionToken flow), and backs up any previous file to `submitter.ts.bak-otp`.

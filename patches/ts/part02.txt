@@ -1,0 +1,88 @@
+wait SocksClient.createConnection({
+            proxy: {
+              host: proxyHost,
+              port: proxyPort,
+              type: proxyType as 4 | 5,
+              ...(auth
+                ? {
+                    userId: auth.username,
+                    password: auth.password,
+                  }
+                : {}),
+            },
+            command: "connect",
+            destination: {
+              host: options.hostname,
+              port: destinationPort,
+            },
+            timeout: 15000,
+          });
+
+          const tlsSocket = tls.connect({
+            socket: socket as tls.TLSSocket,
+            servername: options.hostname,
+            minVersion: "TLSv1.2",
+          });
+
+          tlsSocket.on("secureConnect", () => callback(null, tlsSocket));
+          tlsSocket.on("error", (error: Error) => callback(error, null));
+        } catch (error) {
+          callback(error as Error, null);
+        }
+      },
+    });
+  }
+
+  return new ProxyAgent(proxy);
+}
+
+function makeFetcher(proxy?: string): { fetch: ProxyFetch; dispatcher?: ProxyDispatcher } {
+  const dispatcher = proxy ? makeProxyDispatcher(proxy) : undefined;
+
+  const fetcher: ProxyFetch = async (url: string, options: RequestInit) => {
+    if (dispatcher) {
+      return fetch(url, { ...options, dispatcher } as RequestInit & {
+        dispatcher: ProxyDispatcher;
+      });
+    }
+
+    return fetch(url, options);
+  };
+
+  return { fetch: fetcher, dispatcher };
+}
+
+async function closeDispatcher(dispatcher?: ProxyDispatcher): Promise<void> {
+  if (!dispatcher) {
+    return;
+  }
+
+  try {
+    await dispatcher.close();
+  } catch {
+    // Already closed or could not close cleanly — nothing actionable.
+  }
+}
+
+function getSetCookieHeaders(headers: Headers): string[] {
+  const extended = headers as Headers & {
+    getSetCookie?: () => string[];
+    raw?: () => Record<string, string[]>;
+  };
+
+  if (typeof extended.getSetCookie === "function") {
+    return extended.getSetCookie();
+  }
+
+  const raw = extended.raw?.();
+  if (raw?.["set-cookie"]) {
+    return raw["set-cookie"];
+  }
+
+  const single = headers.get("set-cookie");
+  return single ? [single] : [];
+}
+
+function mergeCookiesFromHeaders(jar: CookieJar, headers: Headers): void {
+  for (const setCookie of getSetCookieHeaders(headers)) {
+    const firstPart = setCook
